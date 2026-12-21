@@ -107,7 +107,7 @@ async def __parse_message_to_mc_message_segment(
             and isinstance(event, QQGuildMessageEvent)
             and isinstance(bot, QQBot)
         ):
-            channel_name = await get_qq_channel_name(bot, event.channel_id)
+            channel_name = await get_qq_channel_name(bot, msg.data["channel_id"])
             text = f"@{channel_name}"
             color = Color.green
 

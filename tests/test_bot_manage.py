@@ -92,6 +92,31 @@ async def test_on_bot_connected_and_disconnected_updates_mappings(app: App):
 
 
 @pytest.mark.asyncio
+async def test_on_bot_connected_does_not_duplicate_mappings(app: App):
+    from nonebot_plugin_mcqq.bot_manage import on_bot_connected
+    from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT
+
+    bot = FakeMinecraftBot("test_server")
+    await on_bot_connected(bot)
+    await on_bot_connected(bot)
+
+    assert ONEBOT_GROUP_SERVER_DICT["1234567890"] == ["test_server"]
+
+
+@pytest.mark.asyncio
+async def test_on_bot_disconnected_without_mapping_leaves_no_empty_key(app: App):
+    from nonebot_plugin_mcqq.bot_manage import on_bot_disconnected
+    from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT
+    from nonebot_plugin_mcqq.utils.rule import all_msg_rule
+    from tests.test_on_qq_msg import make_onebot_group_message_event
+
+    await on_bot_disconnected(FakeMinecraftBot("test_server"))
+
+    assert "1234567890" not in ONEBOT_GROUP_SERVER_DICT
+    assert all_msg_rule(make_onebot_group_message_event("hello")) is False
+
+
+@pytest.mark.asyncio
 async def test_on_bot_connected_ignores_unconfigured_server(app: App):
     from nonebot_plugin_mcqq.bot_manage import on_bot_connected
     from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT

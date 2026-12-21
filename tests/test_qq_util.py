@@ -38,6 +38,7 @@ def test_normalize_url_adds_https_only_when_needed():
     assert normalize_url("example.com/image.png") == "https://example.com/image.png"
     assert normalize_url("http://example.com") == "http://example.com"
     assert normalize_url("https://example.com") == "https://example.com"
+    assert normalize_url("httpbad") == "https://httpbad"
 
 
 @pytest.mark.asyncio
@@ -141,3 +142,45 @@ async def test_get_qq_channel_and_guild_names_are_cached(app: App):
         )
         assert await get_group_or_nick_name(bot, event) == "[Guild/General]"
         assert await get_group_or_nick_name(bot, event) == "[Guild/General]"
+
+
+@pytest.mark.asyncio
+async def test_get_qq_guild_member_name_uses_cache(app: App, monkeypatch):
+    from types import SimpleNamespace
+
+    from nonebot_plugin_mcqq.utils.qq_util import get_group_or_nick_name
+
+    async with app.test_api() as ctx:
+        bot_info = BotInfo(id="987654321", token="test_token", secret="test_secret")
+        bot = ctx.create_bot(
+            base=QQBot,
+            adapter=nonebot.get_adapter(QQAdapter),
+            self_id="987654321",
+            bot_info=bot_info,
+        )
+        calls = []
+
+        async def fake_get_member(guild_id, user_id):
+            calls.append(user_id)
+            return SimpleNamespace(
+                nick="OtherUser", user=SimpleNamespace(username="OtherUser")
+            )
+
+        monkeypatch.setattr(bot, "get_member", fake_get_member)
+        event = make_qq_guild_message_event("hello")
+
+        assert await get_group_or_nick_name(bot, event, "222222222") == "OtherUser"
+        assert await get_group_or_nick_name(bot, event, "222222222") == "OtherUser"
+        assert calls == ["222222222"]
+
+
+def test_qq_util_cache_entries_expire(monkeypatch):
+    from nonebot_plugin_mcqq.utils import qq_util
+
+    cache = {}
+    qq_util.set_cached_value(cache, "key", "value")
+    now = qq_util.time.monotonic()
+    monkeypatch.setattr(qq_util.time, "monotonic", lambda: now + qq_util.CACHE_TTL)
+
+    assert qq_util.get_cached_value(cache, "key") is None
+    assert "key" not in cache

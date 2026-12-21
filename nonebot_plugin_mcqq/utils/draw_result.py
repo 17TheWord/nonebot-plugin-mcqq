@@ -47,8 +47,12 @@ def parse_mc_colors(text) -> list[ColoredTextSegment]:
 
     for part in parts:
         if part and (part.startswith("&") or part.startswith("§")) and len(part) == 2:
-            # 更新当前颜色
-            current_color = MC_COLORS.get(part[1], (255, 255, 255))
+            code = part[1]
+            if code == "r":
+                current_color = (255, 255, 255)
+            elif code in MC_COLORS:
+                current_color = MC_COLORS[code]
+            # 加粗、斜体等格式码不应重置当前文字颜色。
         elif part:
             # 将文本片段与当前颜色关联
             segments.append(ColoredTextSegment(part, current_color))
@@ -69,15 +73,16 @@ def wrap_text(
     for segment in text_segments:
         split_text = segment.text.split("\n")
         for part in split_text:
-            segment_width = draw.textlength(part, font=font)
-            if current_width + segment_width > max_width:
-                if current_line:
+            for char in part:
+                char_width = draw.textlength(char, font=font)
+                if current_width + char_width > max_width and current_line:
                     lines.append(current_line)
-                current_line = [ColoredTextSegment(part, segment.get_color())]
-                current_width = segment_width
-            else:
-                current_line.append(ColoredTextSegment(part, segment.get_color()))
-                current_width += segment_width
+                    current_line = []
+                    current_width = 0
+
+                current_line.append(ColoredTextSegment(char, segment.get_color()))
+                current_width += char_width
+
             if len(split_text) > 1:
                 lines.append(current_line)
                 current_line = []
@@ -102,6 +107,16 @@ def draw_result_image(text: str) -> bytes:
     # 自动换行处理
     max_width = image.width - 2 * padding  # 考虑内边距
     lines = wrap_text(draw, segments, font, max_width)
+
+    required_height = padding * 2 + len(lines) * (font_size + 2)
+    if required_height > image.height:
+        background_color = image.getpixel((0, 0))
+        resized_image = Image.new(
+            image.mode, (image.width, required_height), background_color
+        )
+        resized_image.paste(image, (0, 0))
+        image = resized_image
+        draw = ImageDraw.Draw(image)
 
     # 绘制文本
     x = padding

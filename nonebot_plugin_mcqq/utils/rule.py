@@ -1,6 +1,9 @@
 from nonebot.adapters.minecraft import (
     Event as MinecraftEvent,
 )
+from nonebot.adapters.minecraft import (
+    MessageEvent as MinecraftMessageEvent,
+)
 from nonebot.adapters.onebot.v11 import GROUP_ADMIN as ONEBOT_GROUP_ADMIN
 from nonebot.adapters.onebot.v11 import GROUP_OWNER as ONEBOT_GROUP_OWNER
 from nonebot.adapters.onebot.v11 import Bot as OneBot
@@ -22,12 +25,18 @@ from ..data_source import (
     QQ_GROUP_SERVER_DICT,
     QQ_GUILD_SERVER_DICT,
 )
+from .qq_util import get_cached_value, set_cached_value
 
 
 def mc_msg_rule(event: MinecraftEvent):
-    if plugin_config.ignore_word_list:
-        return all(word not in str(event.get_message()) for word in IGNORE_WORD_LIST)
-    return event.server_name in plugin_config.server_dict.keys()
+    if event.server_name not in plugin_config.server_dict:
+        return False
+
+    if not IGNORE_WORD_LIST or not isinstance(event, MinecraftMessageEvent):
+        return True
+
+    message_text = str(event.get_message())
+    return all(word not in message_text for word in IGNORE_WORD_LIST)
 
 
 def all_msg_rule(
@@ -47,9 +56,7 @@ def all_msg_rule(
     return False
 
 
-# TODO 优化以下代码，添加过期机制
-
-QQ_GUILD_ROLE_CACHE_DICT: dict[str, list[Role]] = {}
+QQ_GUILD_ROLE_CACHE_DICT: dict[str, tuple[float, list[Role]]] = {}
 """QQ 适配器 频道身份组缓存"""
 
 
@@ -63,12 +70,14 @@ async def __qq_guild_role_admin(bot: QQBot, event: QQGuildMessageEvent):
     if not event.member or not event.member.roles:
         return False
 
-    if not (guild_roles := QQ_GUILD_ROLE_CACHE_DICT.get(event.guild_id)):
+    if (
+        guild_roles := get_cached_value(QQ_GUILD_ROLE_CACHE_DICT, event.guild_id)
+    ) is None:
         guild_roles_data: GetGuildRolesReturn = await bot.get_guild_roles(
             guild_id=event.guild_id
         )
         guild_roles = guild_roles_data.roles
-        QQ_GUILD_ROLE_CACHE_DICT[event.guild_id] = guild_roles
+        set_cached_value(QQ_GUILD_ROLE_CACHE_DICT, event.guild_id, guild_roles)
 
     tem_roles = [
         role.id for role in guild_roles if role.name in plugin_config.guild_admin_roles

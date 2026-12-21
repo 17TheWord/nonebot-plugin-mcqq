@@ -196,7 +196,8 @@ async def test_parse_includes_group_name_when_enabled(app, patch_names):
 
 
 @pytest.mark.asyncio
-async def test_parse_qq_guild_mention_channel(app: App, patch_names):
+async def test_parse_qq_guild_mention_channel(app: App, patch_names, monkeypatch):
+    from nonebot_plugin_mcqq.utils import parse_qq_msg as parse_module
     from nonebot_plugin_mcqq.utils.parse_qq_msg import parse_qq_msg_to_component
 
     async with app.test_api() as ctx:
@@ -208,10 +209,18 @@ async def test_parse_qq_guild_mention_channel(app: App, patch_names):
             bot_info=bot_info,
         )
         event = make_qq_guild_message_event("placeholder")
-        event.message = QQMessage(QQMessageSegment.mention_channel("9876543210"))
+        event.message = QQMessage(QQMessageSegment.mention_channel("other_channel"))
+        requested_channel_ids = []
+
+        async def fake_channel_name(bot, channel_id):
+            requested_channel_ids.append(channel_id)
+            return "General"
+
+        monkeypatch.setattr(parse_module, "get_qq_channel_name", fake_channel_name)
 
         message, log_text = await parse_qq_msg_to_component(bot=qq_bot, event=event)
 
+    assert requested_channel_ids == ["other_channel"]
     mention_component = get_extra_components(message)[0]
     assert mention_component["text"] == "@General"
     assert mention_component["color"] == Color.green

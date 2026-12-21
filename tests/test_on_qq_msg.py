@@ -400,3 +400,62 @@ async def test_handle_action_bar_cmd(app: App):
             message=Message(f"[test_server] {api.result}"),
             bot=one_bot,
         )
+
+
+@pytest.mark.asyncio
+async def test_handle_qq_msg_ignores_configured_prefix(app: App, monkeypatch):
+    from nonebot_plugin_mcqq.config import plugin_config
+    from nonebot_plugin_mcqq.on_qq_msg import on_qq_msg
+
+    monkeypatch.setattr(plugin_config, "ignore_message_header", {"#"})
+
+    async with app.test_matcher(on_qq_msg) as ctx:
+        mc_adapter = nonebot.get_adapter(MinecraftAdapter)
+        ctx.create_bot(
+            base=MinecraftBot,
+            adapter=mc_adapter,
+            self_id="test_server",
+        )
+        one_bot = make_onebot(ctx)
+        ctx.receive_event(one_bot, make_onebot_group_message_event("# ignored"))
+
+        ctx.receive_event(
+            one_bot,
+            make_onebot_group_message_event("not ignored"),
+        )
+        ctx.should_call_api(
+            api="send_msg",
+            data={
+                "message": [
+                    MCMessageSegment.text(text="TestUser", color=Color.green),
+                    MCMessageSegment.text(
+                        text="：",
+                        color=Color.white,
+                        extra=[Component(text="not ignored", color=Color.white)],
+                    ),
+                ]
+            },
+        )
+
+
+@pytest.mark.asyncio
+async def test_handle_qq_cmd_requires_permission_for_non_whitelist_command(app: App):
+    from nonebot_plugin_mcqq.on_qq_msg import on_qq_cmd
+
+    async with app.test_matcher(on_qq_cmd) as ctx:
+        mc_adapter = nonebot.get_adapter(MinecraftAdapter)
+        ctx.create_bot(
+            base=MinecraftBot,
+            adapter=mc_adapter,
+            self_id="test_server",
+        )
+        one_bot = make_onebot(ctx)
+        event = make_onebot_group_message_event("/minecraft_command stop")
+
+        ctx.receive_event(one_bot, event)
+        ctx.should_call_send(
+            event=event,
+            message="你没有权限使用此命令",
+            bot=one_bot,
+        )
+        ctx.should_finished(on_qq_cmd)
