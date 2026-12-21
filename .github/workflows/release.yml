@@ -5,7 +5,6 @@ on:
     tags:
       - "v*"
 
-
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -14,7 +13,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
-      VERSION: ""
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -22,21 +20,29 @@ jobs:
       - name: Setup Python environment
         uses: ./.github/actions/setup-python
 
-      - name: Get version from pyproject.toml
-        id: get_version
+      - name: Verify version and tag
         run: |
-          VERSION=$(uv version | awk '{print $NF}')
-          echo "Detected version: $VERSION"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          VERSION=$(uv version --short)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match pyproject version v${VERSION}"
+            exit 1
+          fi
+
+      - name: Verify tests and lint
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+          uv run --no-sync pytest -q
 
       - name: Build and publish
         run: |
           uv build --no-sources
-          if [ -n "${{ env.PYPI_API_TOKEN }}" ]; then
-            uv publish --token "${{ env.PYPI_API_TOKEN }}"
+          if [ -n "$PYPI_API_TOKEN" ]; then
+            uv publish --token "$PYPI_API_TOKEN"
           else
             uv publish
           fi
 
       - name: Create Release with generate note
-        run: gh release create v${{ env.VERSION }} --generate-notes
+        run: gh release create "${{ github.ref_name }}" --generate-notes
