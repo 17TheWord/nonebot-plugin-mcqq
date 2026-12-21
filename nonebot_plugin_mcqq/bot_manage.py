@@ -1,3 +1,5 @@
+import contextlib
+
 from nonebot import get_bots, get_driver, logger
 from nonebot.adapters.minecraft import Bot as MinecraftBot
 from nonebot.adapters.onebot.v11 import Bot as OneBotV11Bot
@@ -27,14 +29,17 @@ async def on_bot_connected(bot: MinecraftBot):
 
     # 建立映射
     for group in server.group_list:
-        if group.adapter == "qq":
-            QQ_GROUP_SERVER_DICT[group.group_id].append(bot.self_id)
-        elif group.adapter == "onebot":
-            ONEBOT_GROUP_SERVER_DICT[group.group_id].append(bot.self_id)
+        target_dict = (
+            QQ_GROUP_SERVER_DICT if group.adapter == "qq" else ONEBOT_GROUP_SERVER_DICT
+        )
+        if group.adapter in {"qq", "onebot"}:
+            if bot.self_id not in target_dict[group.group_id]:
+                target_dict[group.group_id].append(bot.self_id)
 
     for guild in server.guild_list:
         if guild.adapter == "qq":
-            QQ_GUILD_SERVER_DICT[guild.channel_id].append(bot.self_id)
+            if bot.self_id not in QQ_GUILD_SERVER_DICT[guild.channel_id]:
+                QQ_GUILD_SERVER_DICT[guild.channel_id].append(bot.self_id)
     if plugin_config.notice_connected:
         await notify_groups(server, bot.self_id, connected=True)
 
@@ -49,11 +54,15 @@ async def on_bot_disconnected(bot: MinecraftBot):
     logger.info(f"[MC_QQ]丨服务器 {bot.self_id} 已断开连接。")
 
     def remove_mapping(target_dict: dict[str, list[str]], key: str):
-        """安全移除"""
-        if bot.self_id in target_dict[key]:
-            target_dict[key].remove(bot.self_id)
-            if not target_dict[key]:
-                del target_dict[key]
+        """安全移除，不创建不存在的映射。"""
+        server_list = target_dict.get(key)
+        if server_list is None:
+            return
+
+        with contextlib.suppress(ValueError):
+            server_list.remove(bot.self_id)
+        if not server_list:
+            del target_dict[key]
 
     for group in server.group_list:
         if group.adapter == "qq":

@@ -187,7 +187,7 @@ class MCQQConfig(BaseModel):
             logger.warning(f"ttf_path {v} not exists, please check your config.")
         else:
             logger.warning("ttf_path not set, use default.")
-        return Path(__file__).parent / "unifont-15.0.01.ttf"
+        return Path(__file__).parent / "resource" / "unifont-15.0.01.ttf"
 
 
 class Config(BaseModel):
@@ -198,11 +198,16 @@ class Config(BaseModel):
 
 plugin_config = get_plugin_config(Config).mc_qq
 
-if plugin_config.ignore_word_list:
-    IGNORE_WORD_LIST.add(*plugin_config.ignore_word_list)
-    logger.info("加载敏感词列表成功")
-else:
-    logger.info("敏感词列表为空，不加载")
+
+def load_ignore_word_list() -> None:
+    if plugin_config.ignore_word_list:
+        IGNORE_WORD_LIST.update(plugin_config.ignore_word_list)
+        logger.info("加载敏感词列表成功")
+    else:
+        logger.info("敏感词列表为空，不加载")
+
+
+load_ignore_word_list()
 
 if Path(plugin_config.ignore_word_file).exists():
     try:

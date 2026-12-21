@@ -5,7 +5,7 @@
 基于 `NoneBot` 的与 `Minecraft Server` 互通消息插件
 
 - 支持 QQ 群(OneBot V11适配器、QQ适配器)、QQ 频道(QQ适配器)
-- 支持多个服务器与多个群聊的互通[README.md](..%2Fnonebot-adapter-minecraft%2FREADME.md)
+- 支持多个服务器与多个群聊的互通
 
 ## 文档
 

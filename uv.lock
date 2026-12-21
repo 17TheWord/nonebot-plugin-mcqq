@@ -1154,7 +1154,6 @@ name = "nonebot-plugin-mcqq"
 version = "2.9.1"
 source = { editable = "." }
 dependencies = [
-    { name = "nb-cli" },
     { name = "nonebot-adapter-minecraft" },
     { name = "nonebot-adapter-onebot" },
     { name = "nonebot-adapter-qq" },
@@ -1182,7 +1181,6 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "nb-cli", specifier = ">=1.7.4" },
     { name = "nonebot-adapter-minecraft", specifier = ">=1.8.0" },
     { name = "nonebot-adapter-onebot", specifier = ">=2.4.6" },
     { name = "nonebot-adapter-qq", specifier = ">=1.7.1" },

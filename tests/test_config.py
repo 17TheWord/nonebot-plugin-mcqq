@@ -70,3 +70,29 @@ def test_mcqq_config_ttf_path_uses_existing_path(app, tmp_path: Path):
     config = MCQQConfig(ttf_path=font_path)
 
     assert config.ttf_path == font_path
+
+
+def test_mcqq_config_uses_bundled_font_when_custom_path_is_missing(app):
+    from nonebot_plugin_mcqq.config import MCQQConfig
+
+    config = MCQQConfig(ttf_path="/missing/font.ttf")
+
+    assert config.ttf_path.name == "unifont-15.0.01.ttf"
+    assert config.ttf_path.parent.name == "resource"
+    assert config.ttf_path.exists()
+
+
+def test_config_loads_multiple_ignore_words(app, monkeypatch):
+    import nonebot_plugin_mcqq.config as config
+
+    words = {"bad", "word"}
+    monkeypatch.setattr(
+        config,
+        "plugin_config",
+        config.MCQQConfig(ignore_word_list=words),
+    )
+    monkeypatch.setattr(config, "IGNORE_WORD_LIST", set())
+
+    config.load_ignore_word_list()
+
+    assert config.IGNORE_WORD_LIST == words

@@ -1,3 +1,4 @@
+import asyncio
 import re
 
 from nonebot import logger
@@ -7,6 +8,13 @@ from nonebot.adapters.qq import MessageEvent as QQMessageEvent
 from nonebot.adapters.qq import MessageSegment as QQMessageSegment
 
 from ..config import plugin_config
+
+COLOR_CODE_PATTERN = re.compile(r"[&§][0-9a-fk-or]")
+
+
+def strip_color_codes(text: str) -> str:
+    return COLOR_CODE_PATTERN.sub("", text)
+
 
 if plugin_config.rcon_result_to_image:
     try:
@@ -26,14 +34,14 @@ def get_title(s: str) -> tuple[str, str]:
         return part1, part2
 
 
-def get_rcon_result(result: str, event: QQMessageEvent | OneBotMessageEvent):
+async def get_rcon_result(result: str, event: QQMessageEvent | OneBotMessageEvent):
     if plugin_config.rcon_result_to_image:
-        image = draw_result_image(result)
+        image = await asyncio.to_thread(draw_result_image, result)
         if isinstance(event, QQMessageEvent):
             return QQMessageSegment.file_image(image)
         return OneBotMessageSegment.image(image)
     else:
-        result = re.sub(r"[&§].", "", result)
+        result = strip_color_codes(result)
         if isinstance(event, QQMessageEvent):
             return QQMessageSegment.text(result)
         return OneBotMessageSegment.text(result)

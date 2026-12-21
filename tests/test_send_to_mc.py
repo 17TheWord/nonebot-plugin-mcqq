@@ -1,3 +1,5 @@
+import json
+
 from nonebot.adapters.minecraft.exception import ActionFailed
 from nonebot.adapters.qq import Message as QQMessage
 from nonebug import App
@@ -20,7 +22,7 @@ class FakeMcBot:
             "list": "&aGreen §cRed",
             'title @a title ["Title"]': "title ok",
             'title @a subtitle ["Subtitle"]': "subtitle ok",
-            "title @a actionbar ['Action Bar']": "actionbar ok",
+            'title @a actionbar ["Action Bar"]': "actionbar ok",
         }[command]
 
     async def send_title(self, title: str, subtitle: str):
@@ -173,7 +175,7 @@ async def test_send_actionbar_to_target_server_uses_rcon(app: App, monkeypatch):
     )
 
     assert result.extract_plain_text() == "actionbar ok"
-    assert fake_bot.commands == ["title @a actionbar ['Action Bar']"]
+    assert fake_bot.commands == ['title @a actionbar ["Action Bar"]']
 
 
 @pytest.mark.asyncio
@@ -262,4 +264,96 @@ async def test_send_message_to_target_server_uses_rcon(app: App, monkeypatch):
     )
 
     assert result.extract_plain_text() == "已发送到服务器 test_server"
-    assert fake_bot.commands == ['tellraw @a "[鹊桥] 未知名称 ：hello "']
+    command = fake_bot.commands[0]
+    assert command.startswith("tellraw @a ")
+    components = json.loads(command.removeprefix("tellraw @a "))
+    assert components[0] == {"text": "[鹊桥] ", "color": "aqua"}
+    assert components[1]["text"] == "未知名称"
+    assert components[-1]["extra"][0]["text"] == "hello"
+
+
+@pytest.mark.asyncio
+async def test_send_title_to_target_server_escapes_rcon_title(app: App, monkeypatch):
+    from nonebot_plugin_mcqq.config import plugin_config
+    from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT
+    import nonebot_plugin_mcqq.utils.send_to_mc as send_to_mc
+
+    class RecordingBot(FakeMcBot):
+        async def send_rcon_command(self, command: str):
+            self.commands.append(command)
+            return "ok"
+
+    fake_bot = RecordingBot()
+    ONEBOT_GROUP_SERVER_DICT["1234567890"] = ["test_server"]
+    plugin_config.server_dict["test_server"].rcon_msg = True
+    monkeypatch.setattr(send_to_mc, "get_mc_bot", lambda server_name: fake_bot)
+
+    title = 'He said "hi"\\'
+    await send_to_mc.send_title_to_target_server(
+        event=make_onebot_group_message_event("/mcst Title", True),
+        title_message=title,
+    )
+
+    command = fake_bot.commands[0]
+    assert json.loads(command.removeprefix("title @a title ")) == [title]
+
+
+@pytest.mark.asyncio
+async def test_send_message_to_target_server_preserves_rcon_json(app: App, monkeypatch):
+    from nonebot_plugin_mcqq.config import plugin_config
+    from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT
+    import nonebot_plugin_mcqq.utils.send_to_mc as send_to_mc
+
+    class RecordingBot(FakeMcBot):
+        async def send_rcon_command(self, command: str):
+            self.commands.append(command)
+            return "ok"
+
+    fake_bot = RecordingBot()
+    ONEBOT_GROUP_SERVER_DICT["1234567890"] = ["test_server"]
+    plugin_config.server_dict["test_server"].rcon_msg = True
+    monkeypatch.setattr(send_to_mc, "get_mc_bot", lambda server_name: fake_bot)
+    text = 'He said "hi"\\'
+
+    await send_to_mc.send_message_to_target_server(
+        bot=object(),
+        event=make_onebot_group_message_event(text),
+    )
+
+    command = fake_bot.commands[0]
+    components = json.loads(command.removeprefix("tellraw @a "))
+    assert components[-1]["extra"][0]["text"] == text
+
+
+@pytest.mark.asyncio
+async def test_for_each_server_continues_after_handler_error(app: App, monkeypatch):
+    from nonebot_plugin_mcqq.config import Server, plugin_config
+    from nonebot_plugin_mcqq.data_source import ONEBOT_GROUP_SERVER_DICT
+    import nonebot_plugin_mcqq.utils.send_to_mc as send_to_mc
+
+    class FailingBot:
+        async def send_rcon_command(self, command: str):
+            raise ActionFailed(message="first server failed")
+
+    class WorkingBot:
+        def __init__(self):
+            self.called = False
+
+        async def send_rcon_command(self, command: str):
+            self.called = True
+            return "second server ok"
+
+    plugin_config.server_dict["second_server"] = Server()
+    working_bot = WorkingBot()
+    ONEBOT_GROUP_SERVER_DICT["1234567890"] = ["test_server", "second_server"]
+    bots = {"test_server": FailingBot(), "second_server": working_bot}
+    monkeypatch.setattr(send_to_mc, "get_mc_bot", bots.get)
+
+    result = await send_to_mc.send_command_to_target_server(
+        event=make_onebot_group_message_event("/minecraft_command list"),
+        command="list",
+    )
+
+    assert working_bot.called is True
+    assert "处理失败" in result.extract_plain_text()
+    assert "second server ok" in result.extract_plain_text()

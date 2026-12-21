@@ -1,4 +1,5 @@
 from collections.abc import Callable
+import json
 
 from nonebot import get_bot, logger
 from nonebot.adapters.minecraft import Bot
@@ -71,7 +72,11 @@ async def for_each_server(
         if not (server := plugin_config.server_dict.get(server_name)):
             results.append(f"服务器 {server_name} 未配置")
             continue
-        result = await handler(server_name, server, mc_bot)
+        try:
+            result = await handler(server_name, server, mc_bot)
+        except Exception as e:
+            logger.error(f"[MC_QQ]丨处理服务器 {server_name} 时出现异常：{e!r}")
+            result = f"[{server_name}] 处理失败：{e}"
         results.append(result)
     return results
 
@@ -89,7 +94,7 @@ async def send_actionbar_to_target_server(
         if server.rcon_msg:
             logger.info(f"[MC_QQ]丨通过 RCON 发送 ActionBar 到服务器 {server_name}")
             return await mc_bot.send_rcon_command(
-                command=f"title @a actionbar ['{action_bar.strip()}']"
+                command=f"title @a actionbar {json.dumps([action_bar.strip()], ensure_ascii=False)}"
             )
         logger.info(
             f"[MC_QQ]丨通过 WebSocket API 发送 ActionBar 到服务器 {server_name}"
@@ -119,12 +124,12 @@ async def send_title_to_target_server(
         title, subtitle = get_title(title_message)
         if server.rcon_msg:
             title_result = await mc_bot.send_rcon_command(
-                command=f'title @a title ["{title.strip()}"]'
+                command=f"title @a title {json.dumps([title.strip()], ensure_ascii=False)}"
             )
             subtitle_result = ""
             if subtitle:
                 subtitle_result = await mc_bot.send_rcon_command(
-                    command=f'title @a subtitle ["{subtitle.strip()}"]'
+                    command=f"title @a subtitle {json.dumps([subtitle.strip()], ensure_ascii=False)}"
                 )
             logger.info(f"[MC_QQ]丨通过 RCON 发送 Title 到服务器 {server_name}")
             return f"{title_result} {subtitle_result}"
@@ -153,7 +158,13 @@ async def send_message_to_target_server(
     async def handler(server_name: str, server: Server, mc_bot: Bot):
         message, log_text = await parse_qq_msg_to_component(bot=bot, event=event)
         if server.rcon_msg:
-            await mc_bot.send_rcon_command(command=f'tellraw @a "[鹊桥] {log_text}"')
+            components = [
+                {"text": "[鹊桥] ", "color": "aqua"},
+                *message.to_elements(),
+            ]
+            await mc_bot.send_rcon_command(
+                command=f"tellraw @a {json.dumps(components, ensure_ascii=False)}"
+            )
             logger.debug(
                 f"[MC_QQ]丨通过 RCON 发送到服务器 [{server_name}] 的消息：{log_text}"
             )
@@ -179,6 +190,6 @@ async def send_command_to_target_server(
         if not mc_bot:
             return f"服务器 {server_name} 未连接"
         result = await mc_bot.send_rcon_command(command=command)
-        return get_rcon_result(result=f"[{server_name}] {result}", event=event)
+        return await get_rcon_result(result=f"[{server_name}] {result}", event=event)
 
     return await for_each_server(event, handler)

@@ -1,15 +1,14 @@
-import re
-
 from nonebot import get_bot, logger
 from nonebot.adapters.onebot.v11 import Bot as OneBot
 from nonebot.adapters.qq import AuditException
 from nonebot.adapters.qq import Bot as QQBot
 
 from ..config import plugin_config
+from . import strip_color_codes
 
 
 async def send_mc_msg_to_qq(server_name: str, result: str):
-    msg_result = re.sub(r"[&§].", "", result)
+    msg_result = strip_color_codes(result)
     if server := plugin_config.server_dict.get(server_name):
         if plugin_config.display_server_name:
             msg_result = f"[{server_name}] {msg_result}"

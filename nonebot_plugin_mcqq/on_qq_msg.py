@@ -47,6 +47,12 @@ async def handle_qq_msg(
     bot: QQBot | OneBot,
     event: QQGuildMessageEvent | QQGroupMessageCreateEvent | OneBotGroupMessageEvent,
 ):
+    message_text = event.get_message().extract_plain_text()
+    if any(
+        prefix and message_text.startswith(prefix)
+        for prefix in plugin_config.ignore_message_header
+    ):
+        return
     await send_message_to_target_server(bot=bot, event=event)
 
 

@@ -97,14 +97,38 @@ def test_mc_msg_rule_checks_configured_server_without_ignore_words(app):
     assert mc_msg_rule(make_mc_chat_event("missing_server", "hello")) is False
 
 
-def test_mc_msg_rule_filters_ignore_words_when_configured(app):
+def test_mc_msg_rule_filters_loaded_words_and_keeps_server_check(app):
     from nonebot_plugin_mcqq.config import plugin_config
     from nonebot_plugin_mcqq.data_source import IGNORE_WORD_LIST
     from nonebot_plugin_mcqq.utils.rule import mc_msg_rule
 
-    plugin_config.ignore_word_list = {"bad"}
+    # 模拟仅通过文件加载敏感词的情况。
+    plugin_config.ignore_word_list = set()
     IGNORE_WORD_LIST.clear()
     IGNORE_WORD_LIST.add("bad")
 
-    assert mc_msg_rule(make_mc_chat_event("missing_server", "hello")) is True
-    assert mc_msg_rule(make_mc_chat_event("missing_server", "bad message")) is False
+    assert mc_msg_rule(make_mc_chat_event("missing_server", "hello")) is False
+    assert mc_msg_rule(make_mc_chat_event("test_server", "hello")) is True
+    assert mc_msg_rule(make_mc_chat_event("test_server", "bad message")) is False
+
+
+def test_mc_msg_rule_allows_notice_events_with_ignore_words(app):
+    from nonebot.adapters.minecraft import PlayerJoinEvent
+
+    from nonebot_plugin_mcqq.data_source import IGNORE_WORD_LIST
+    from nonebot_plugin_mcqq.utils.rule import mc_msg_rule
+
+    IGNORE_WORD_LIST.clear()
+    IGNORE_WORD_LIST.add("bad")
+    event = PlayerJoinEvent(
+        server_name="test_server",
+        server_version="test",
+        server_type="test",
+        timestamp=0,
+        player=Player(nickname="Steve"),
+        event_name="PlayerJoinEvent",
+        post_type="notice",
+        sub_type="player_join",
+    )
+
+    assert mc_msg_rule(event) is True
